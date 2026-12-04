@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Keep the stack's http/https mode consistent. Run by `make lite-up`:
+#
+#   lite-scheme sync    DRUPAL_ENABLE_HTTPS in .env follows URI_SCHEME (true for https). Before `make up`,
+#                       so the containers start with the matching value.
+#   lite-scheme apply   After the stack is up. When URI_SCHEME differs from the mode last applied
+#                       (lite/.scheme-applied), the stored URLs no longer match: re-render every replica's
+#                       compose file, recreate the containers whose environment changed, then re-point the
+#                       Lite site (lite-hydrate) and every running replica (site-finalize). Nothing to do
+#                       when the mode is unchanged.
+#
+# URI_SCHEME (http or https) in .env is the only setting to change; then run `make lite-up`.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+MARK=lite/.scheme-applied
+BLUE=$'\033[36m'; GREEN=$'\033[32m'; RESET=$'\033[0m'
+[ -t 1 ] || { BLUE=""; GREEN=""; RESET=""; }
+
+env_get() { grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"'" || true; }
+
+[ -f .env ] || { echo "No .env: run make lite-init first." >&2; exit 1; }
+scheme="$(env_get URI_SCHEME)"
+scheme="${scheme:-http}"
+case "$scheme" in
+  http) want=false ;;
+  https) want=true ;;
+  *) echo "URI_SCHEME in .env must be http or https, not '$scheme'." >&2; exit 1 ;;
+esac
+
+cmd_sync() {
+  [ "$(env_get DRUPAL_ENABLE_HTTPS)" = "$want" ] && return 0
+  if grep -qE '^DRUPAL_ENABLE_HTTPS=' .env; then
+    sed -i.bak "s/^DRUPAL_ENABLE_HTTPS=.*/DRUPAL_ENABLE_HTTPS=$want/" .env && rm -f .env.bak
+  else
+    printf '\n# Follows URI_SCHEME; make lite-up keeps it in sync.\nDRUPAL_ENABLE_HTTPS=%s\n' "$want" >> .env
+  fi
+  echo "${GREEN}ok${RESET}  .env: DRUPAL_ENABLE_HTTPS=$want (URI_SCHEME=$scheme)"
+}
+
+cmd_apply() {
+  local last s f
+  last="$(cat "$MARK" 2>/dev/null || true)"
+  [ "$last" = "$scheme" ] && return 0
+  echo "${BLUE}==>${RESET} URI_SCHEME is $scheme (last applied: ${last:-none}): updating the sites"
+  for f in lite/sites/*/site.env; do
+    [ -e "$f" ] || continue
+    s="$(basename "$(dirname "$f")")"
+    lite/bin/lite-site render "$s"
+  done
+  docker compose up -d --wait
+  make -s lite-hydrate
+  for s in $(docker compose ps --services | sed -n 's/^drupal-//p'); do
+    make -s site-finalize SITE="$s"
+  done
+  echo "$scheme" > "$MARK"
+  echo "${GREEN}ok${RESET}  sites updated for $scheme"
+}
+
+case "${1:-}" in
+  sync) cmd_sync ;;
+  apply) cmd_apply ;;
+  *) echo "usage: $0 sync|apply" >&2; exit 1 ;;
+esac

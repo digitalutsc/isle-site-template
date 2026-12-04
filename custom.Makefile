@@ -34,13 +34,16 @@ lite-site: ## Lite: clone islandora-lite-site into the build context (if missing
 lite-certs: ## Lite: (re)issue certs/cert.pem with this host's mkcert CA so browsers trust https (upstream init signs it with a throwaway CA)
 	lite/bin/lite-certs
 
-lite-up: lite-init ## Lite: lite-init then upstream up (falls back to lite-ping where upstream ping.sh cannot run)
+lite-up: lite-init ## Lite: lite-init, upstream up (lite-ping where upstream ping.sh cannot run), then apply a changed http/https mode
+	lite/bin/lite-scheme sync
 	$(MAKE) up || $(MAKE) lite-ping
+	lite/bin/lite-scheme apply
 
 lite-ping: ## Lite: readiness check without GNU timeout (macOS has none, so upstream ping.sh always fails there)
 	URL="$$(grep '^URI_SCHEME=' .env | cut -d= -f2 | tr -d '\"')://$$(grep '^DOMAIN=' .env | cut -d= -f2 | tr -d '\"')"; \
+	CA=""; [ -s certs/rootCA.pem ] && CA="--cacert certs/rootCA.pem"; \
 	for i in 1 2 3 4 5 6 7 8 9 10; do \
-		if curl -fs -m 10 "$$URL/" | grep -q Islandora; then echo "Site available at: $$URL"; exit 0; fi; \
+		if curl -fs -m 10 $$CA "$$URL/" | grep -q Islandora; then echo "Site available at: $$URL"; exit 0; fi; \
 		echo "Site is not live yet ($$i/10)"; sleep $$((5 * i)); \
 	done; echo "Site failed to come online: $$URL" >&2; exit 1
 
