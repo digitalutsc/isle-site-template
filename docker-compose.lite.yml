@@ -43,6 +43,9 @@ services:
       DRUPAL_DEFAULT_FCREPO_PORT: !reset null
       DRUPAL_DEFAULT_FCREPO_URL: !reset null
       DRUPAL_DEFAULT_NAME: Islandora Lite
+      # Upstream hardcodes "false". Follows URI_SCHEME (make lite-up keeps it in sync in .env): PHP sees
+      # HTTPS=on behind Traefik, which terminates TLS, so Drupal builds https links.
+      DRUPAL_ENABLE_HTTPS: ${DRUPAL_ENABLE_HTTPS:-false}
       # Solr core stays "default" (upstream value, shared config volume at
       # /opt/solr/server/solr/default). The exported config says ISLANDORA; the
       # runtime override in lite/drupal/rootfs/etc/islandora/lite/settings.lite.php

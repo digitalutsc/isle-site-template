@@ -10,3 +10,6 @@ sites/*
 # Production Cantaloupe config (manual input) and what intake generates from it.
 cantaloupe/conf/
 cantaloupe/stage/
+
+# http/https mode last applied by make lite-up (lite/bin/lite-scheme).
+.scheme-applied

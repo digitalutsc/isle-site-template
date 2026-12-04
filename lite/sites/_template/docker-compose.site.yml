@@ -105,7 +105,7 @@ services:
       DRUPAL_DEFAULT_INSTALL_EXISTING_CONFIG: "false"
       DRUPAL_DEFAULT_PROFILE: minimal
       DRUPAL_DEFAULT_CONFIGDIR: /var/www/drupal/config/sync
-      DRUPAL_ENABLE_HTTPS: "false"
+      DRUPAL_ENABLE_HTTPS: ${DRUPAL_ENABLE_HTTPS:-false}
       # Localize mode for the first-start script and lite-hydrate.sh.
       LITE_SITE_MODE: localize
       LITE_SITE_NAME: "__NAME__"
